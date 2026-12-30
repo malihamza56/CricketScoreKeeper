@@ -1,60 +1,45 @@
-"""
-Match Setup Service
-Handles match creation and input validation.
-"""
+"""Match setup validation and Match object creation."""
 
 from src.models.match import Match
 
 
 class MatchSetupService:
+    FORMAT_MAP = {
+        "T20": "T20",
+        "T20 International": "T20",
+        "ODI": "ODI",
+        "ODI International": "ODI",
+        "Test": "Test",
+        "Custom": "Custom Overs",
+        "Custom Overs": "Custom Overs",
+    }
 
-#validatig teasm name
     def validate_teams(self, team_a, team_b):
-
-        if not team_a.strip() or not team_b.strip():
+        if not isinstance(team_a, str) or not team_a.strip():
             raise ValueError("Team names cannot be empty.")
-
-        if team_a.strip().lower() == team_b.strip().lower():
+        if not isinstance(team_b, str) or not team_b.strip():
+            raise ValueError("Team names cannot be empty.")
+        if team_a.strip().casefold() == team_b.strip().casefold():
             raise ValueError("Both teams cannot have the same name.")
-
         return True
 
-    
-    #validating our match format
-    def validate_format(self, match_format, overs):
-
-        valid_formats = ["T20", "ODI", "Test","Custom Overs"]
-
-        if match_format not in valid_formats:
+    def validate_format(self, match_format, overs=None):
+        if match_format not in self.FORMAT_MAP:
             raise ValueError("Invalid match format.")
-
-        if match_format == "T20" and overs != 20:
+        normalized = self.FORMAT_MAP[match_format]
+        if normalized == "Test":
+            if overs is not None and (not isinstance(overs, int) or isinstance(overs, bool) or overs <= 0):
+                raise ValueError("Test overs must be blank or a positive whole number.")
+            return True
+        if not isinstance(overs, int) or isinstance(overs, bool) or overs <= 0:
+            raise ValueError("Overs must be a positive whole number.")
+        if normalized == "T20" and overs != 20:
             raise ValueError("T20 must have 20 overs.")
-
-        if match_format == "ODI" and overs != 50:
+        if normalized == "ODI" and overs != 50:
             raise ValueError("ODI must have 50 overs.")
-
-        if match_format == "Test" and overs < 0:
-            raise ValueError("Overs cannot be negative.")
-        
-        if match_format == "Custom Overs" and overs <0:
-            raise ValueError("Overs Must be greater than 0 non negative")
-
         return True
 
-    
-    #creating match
-    def create_match(self, team_a, team_b, match_format, overs):
-
+    def create_match(self, team_a, team_b, match_format, overs=None):
         self.validate_teams(team_a, team_b)
-
         self.validate_format(match_format, overs)
-
-        match = Match(
-            team_a.strip(),
-            team_b.strip(),
-            match_format,
-            overs
-        )
-
-        return match
+        return Match(team_a.strip(), team_b.strip(), self.FORMAT_MAP[match_format], overs)

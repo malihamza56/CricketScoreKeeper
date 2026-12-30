@@ -5,7 +5,7 @@ Used to manage match information, players and toss details.
 
 class Match:
 
-    def __init__(self, team_a, team_b, match_format, overs):
+    def __init__(self, team_a, team_b, match_format, overs=None):
 
         # Match Information
         self.team_a = team_a

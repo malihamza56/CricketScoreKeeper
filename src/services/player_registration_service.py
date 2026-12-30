@@ -1,40 +1,23 @@
-
-"""
-Player Registration Service
-Handles player validation and registration.
-"""
+"""Player validation and registration service."""
 
 from src.models.player import Player
 
 
 class PlayerRegistrationService:
+    VALID_ROLES = ("Batter", "Bowler", "All-rounder", "Wicketkeeper")
 
     def register_player(self, match, name, role, team_name):
-
-        if not name.strip():
+        if not isinstance(name, str) or not name.strip():
             raise ValueError("Player name cannot be empty.")
-        
         if team_name not in match.players:
             raise ValueError("Team does not exist in this match.")
-
-        valid_roles = ["Batter", "Bowler", "All-rounder", "Wicketkeeper"]
-
-        if role not in valid_roles:
+        if role not in self.VALID_ROLES:
             raise ValueError("Invalid player role.")
-
-        for player in match.players[team_name]:
-
-            if player.name.lower() == name.strip().lower():
-                raise ValueError("Player already registered.")
-
-        # Create player object
-        player = Player(
-            name.strip(),
-            role,
-            team_name
-        )
-
-        # Add player to match
-        match.add_player(player)
-
+        clean_name = name.strip()
+        for players in match.players.values():
+            if any(player.name.casefold() == clean_name.casefold() for player in players):
+                raise ValueError("Player is already registered in this match.")
+        player = Player(clean_name, role, team_name)
+        if not match.add_player(player):
+            raise ValueError("Player could not be added to the selected team.")
         return player

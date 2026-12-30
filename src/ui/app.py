@@ -1,8 +1,7 @@
-"""Cricket League Scorekeeper - UI Prototype V1.
+"""Cricket League Scorekeeper - V2 desktop interface.
 
-This version implements the Tkinter presentation layer and screen navigation.
-It deliberately does not connect to CSV storage, match services, scoring rules,
-or analytics calculations. Those are reserved for the student's independent tasks.
+V2 connects match setup, toss selection and player registration to the
+project model and service layers. Live scoring and persistence remain previews.
 """
 
 from __future__ import annotations
@@ -11,13 +10,15 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from typing import Callable
 from src.configs.const import *
+from src.services.match_setup_service import MatchSetupService
+from src.services.player_registration_service import PlayerRegistrationService
 
 class ScoreKeeperApp:
-    """Main window and navigation controller for the UI-only V1 prototype."""
+    """Main window and navigation controller for the V2 application."""
 
     def __init__(self) -> None:
         self.root = tk.Tk()
-        self.root.title("Cricket League Scorekeeper | V1")
+        self.root.title("Cricket League Scorekeeper | V2")
         self.root.geometry("1280x820")
         self.root.minsize(1080, 700)
         self.root.configure(bg=BG)
@@ -25,8 +26,11 @@ class ScoreKeeperApp:
 
         self.current_screen = "Dashboard"
         self.match_setup: dict[str, object] = {}
-        self.player_entries: dict[str, list[ttk.Entry]] = {}
+        self.player_entries: dict[str, list[tuple[ttk.Entry, tk.StringVar]]] = {}
         self.player_count = 11
+        self.match_setup_service = MatchSetupService()
+        self.player_registration_service = PlayerRegistrationService()
+        self.match = None
         self._configure_styles()
 
         self.shell = ttk.Frame(self.root, style="App.TFrame")
@@ -110,7 +114,7 @@ class ScoreKeeperApp:
         spacer = ttk.Frame(self.sidebar, style="Sidebar.TFrame")
         spacer.pack(fill="both", expand=True)
         ttk.Separator(self.sidebar).pack(fill="x", padx=16, pady=12)
-        ttk.Label(self.sidebar, text="VERSION 1.0  •  UI PREVIEW", style="SidebarSub.TLabel").pack(
+        ttk.Label(self.sidebar, text="VERSION 2.0  •  MATCH SETUP", style="SidebarSub.TLabel").pack(
             anchor="w", padx=20, pady=(0, 5))
         ttk.Button(self.sidebar, text="↗  Exit Application", style="Nav.TButton",
                    command=self.confirm_exit).pack(fill="x", padx=10, pady=(0, 18))
@@ -209,9 +213,9 @@ class ScoreKeeperApp:
         ttk.Label(right, text="RECENT ACTIVITY", style="CardTitle.TLabel").pack(anchor="w")
         ttk.Label(right, text="Your match records will appear here", style="Panel.TLabel",
                   font=(FONT, 13, "bold")).pack(anchor="w", pady=(10, 6))
-        ttk.Label(right, text="The current V1 is a presentation-layer draft. CSV storage and match services will be connected in later development tasks.",
+        ttk.Label(right, text="V2 match setup and player registration are connected. Match history and persistent storage are planned for a later version.",
                   style="PanelMuted.TLabel", wraplength=400, justify="left").pack(anchor="w")
-        self._notice(self.content, "UI VERSION 1 — Navigation and screen layouts are ready. Match calculations, file operations and report generation are intentionally not connected yet.")
+        self._notice(self.content, "VERSION 2 — Match setup and player registration services are integrated with the Tkinter interface.")
 
     # ----- new match setup --------------------------------------------------
     def show_match_setup(self) -> None:
@@ -299,43 +303,28 @@ class ScoreKeeperApp:
         visitor = self.visitor_var.get().strip()
         fmt = self.format_var.get()
         overs_text = self.overs_var.get().strip()
-        if not host or not visitor:
-            messagebox.showerror("Missing team name", "Enter both team names to continue.", parent=self.root)
+        try:
+            overs = int(overs_text) if overs_text else None
+            self.match = self.match_setup_service.create_match(host, visitor, fmt, overs)
+            if self.toss_var.get() not in (host, visitor):
+                raise ValueError("Select one of the two teams as the toss winner.")
+            self.match.set_toss(self.toss_var.get(), self.decision_var.get())
+        except ValueError as exc:
+            messagebox.showerror("Invalid match setup", str(exc), parent=self.root)
             return
-        if host.casefold() == visitor.casefold():
-            messagebox.showerror("Duplicate teams", "Host and visitor team names must be different.", parent=self.root)
-            return
-        if self.toss_var.get() not in (host, visitor):
-            messagebox.showerror("Toss winner required", "Select one of the two teams as the toss winner.", parent=self.root)
-            return
-        if fmt != "Test":
-            try:
-                overs = int(overs_text)
-                if overs < 1:
-                    raise ValueError
-            except ValueError:
-                messagebox.showerror("Invalid overs", "Enter a positive whole-number overs limit.", parent=self.root)
-                return
-        elif overs_text:
-            try:
-                if int(overs_text) < 1:
-                    raise ValueError
-            except ValueError:
-                messagebox.showerror("Invalid overs", "Test overs must be blank or a positive whole number.", parent=self.root)
-                return
+
         self.player_count = int(self.player_count_var.get())
         self.match_setup = {
             "host_team": host, "visitor_team": visitor, "match_format": fmt,
-            "overs_limit": int(overs_text) if overs_text else None,
-            "players_per_team": self.player_count, "toss_winner": self.toss_var.get(),
-            "toss_decision": self.decision_var.get(),
+            "overs_limit": overs, "players_per_team": self.player_count,
+            "toss_winner": self.toss_var.get(), "toss_decision": self.decision_var.get(),
         }
         self.show_player_registration()
 
     # ----- player registration ---------------------------------------------
     def show_player_registration(self) -> None:
         self._set_screen("Player Registration", "Register Playing Squads", "MATCH CENTRE  /  PLAYER REGISTRATION")
-        self._page_heading("Player registration", "Enter the player names for both teams. This V1 screen collects UI input only.")
+        self._page_heading("Player registration", "Enter each player's name and role for both teams.")
         canvas = tk.Canvas(self.content, bg=BG, highlightthickness=0)
         scrollbar = ttk.Scrollbar(self.content, orient="vertical", command=canvas.yview)
         scroll_frame = ttk.Frame(canvas, style="App.TFrame")
@@ -347,44 +336,48 @@ class ScoreKeeperApp:
 
         self.player_entries = {}
         teams = [self.match_setup["host_team"], self.match_setup["visitor_team"]]
+        roles = ("Batter", "Bowler", "All-rounder", "Wicketkeeper")
         for team in teams:
             panel = self._panel(scroll_frame, 18)
             panel.pack(fill="x", pady=(0, 14))
             ttk.Label(panel, text=str(team).upper(), style="CardTitle.TLabel").pack(anchor="w", pady=(0, 10))
-            entries: list[ttk.Entry] = []
-            for start in range(0, self.player_count, 2):
+            entries = []
+            for number in range(1, self.player_count + 1):
                 row = ttk.Frame(panel, style="Panel.TFrame")
                 row.pack(fill="x", pady=4)
-                for offset in range(2):
-                    number = start + offset + 1
-                    if number > self.player_count:
-                        break
-                    cell = ttk.Frame(row, style="Panel.TFrame")
-                    cell.pack(side="left", fill="x", expand=True, padx=(0, 10) if offset == 0 else (10, 0))
-                    ttk.Label(cell, text=f"PLAYER {number:02d}", style="PanelMuted.TLabel").pack(anchor="w", pady=(0, 4))
-                    entry = ttk.Entry(cell)
-                    entry.insert(0, f"{team} Player {number}")
-                    entry.pack(fill="x")
-                    entries.append(entry)
+                ttk.Label(row, text=f"PLAYER {number:02d}", style="PanelMuted.TLabel", width=12).pack(side="left")
+                entry = ttk.Entry(row)
+                entry.insert(0, f"{team} Player {number}")
+                entry.pack(side="left", fill="x", expand=True, padx=(5, 12))
+                role_var = tk.StringVar(value="Batter")
+                ttk.Combobox(row, textvariable=role_var, values=roles, state="readonly", width=16).pack(side="right")
+                entries.append((entry, role_var))
             self.player_entries[str(team)] = entries
 
         actions = self._button_row(scroll_frame)
         ttk.Button(actions, text="← Back to Setup", style="Secondary.TButton",
                    command=self.show_match_setup).pack(side="left")
-        ttk.Button(actions, text="Open Live Scoring  →", style="Primary.TButton",
+        ttk.Button(actions, text="Open Match Preview  →", style="Primary.TButton",
                    command=self._open_live_preview).pack(side="right")
 
     def _open_live_preview(self) -> None:
-        for team, entries in self.player_entries.items():
-            names = [entry.get().strip() for entry in entries]
-            if any(not name for name in names):
-                messagebox.showerror("Missing player name", f"Please complete every player name for {team}.", parent=self.root)
-                return
-            if len({name.casefold() for name in names}) != len(names):
-                messagebox.showerror("Duplicate player names", f"Player names must be unique within {team}.", parent=self.root)
-                return
-        self.preview_players = {team: [entry.get().strip() for entry in entries]
-                                for team, entries in self.player_entries.items()}
+        try:
+            # Rebuild squads cleanly if the user returns to this screen.
+            for players in self.match.players.values():
+                players.clear()
+            for team, entries in self.player_entries.items():
+                for entry, role_var in entries:
+                    self.player_registration_service.register_player(
+                        self.match, entry.get(), role_var.get(), team
+                    )
+        except ValueError as exc:
+            messagebox.showerror("Player registration error", str(exc), parent=self.root)
+            return
+
+        self.preview_players = {
+            team: [player.name for player in players]
+            for team, players in self.match.players.items()
+        }
         self.show_live_scoring()
 
     # ----- live scoring UI --------------------------------------------------
@@ -393,7 +386,7 @@ class ScoreKeeperApp:
         host = str(self.match_setup["host_team"])
         visitor = str(self.match_setup["visitor_team"])
         self._page_heading(f"{host}  vs  {visitor}",
-                           f"{self.match_setup['match_format']}  •  Innings 1  •  UI preview mode")
+                           f"{self.match_setup['match_format']}  •  Toss: {self.match.toss_winner} chose to {self.match.toss_decision}")
 
         score = self._panel(self.content, 20)
         score.pack(fill="x", pady=(0, 15))
@@ -456,7 +449,7 @@ class ScoreKeeperApp:
         ttk.Label(right, text="BOWLING", style="CardTitle.TLabel").pack(anchor="w", pady=(18, 8))
         ttk.Label(right, text="Bowler statistics will populate after scoring is connected.",
                   style="PanelMuted.TLabel", wraplength=420).pack(anchor="w")
-        self._notice(self.content, "Preview only: delivery recording, strike rotation, innings progression and match saving are not connected in this AI-assisted UI draft.")
+        self._notice(self.content, "V2: Match setup, toss and player registration are connected. Delivery scoring, innings progression and persistence are not implemented in this version.")
 
         actions = self._button_row(self.content)
         ttk.Button(actions, text="← Back to Home", style="Secondary.TButton",
@@ -543,7 +536,7 @@ class ScoreKeeperApp:
     def _pending_feature(self, feature: str) -> None:
         messagebox.showinfo(
             "Integration pending",
-            f"{feature} is represented in the V1 interface but is not connected yet.\n\n"
+            f"{feature} is represented in the interface but is not connected in V2.\n\n"
             "This is intentional: the remaining application logic is reserved for the independent development tasks.",
             parent=self.root,
         )
