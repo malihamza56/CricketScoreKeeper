@@ -1,5 +1,5 @@
 import logging
-from src.configs.config import LOG_FILE
+from src.configs.paths import LOG_FILE
 
 
 #Logging basic configuration

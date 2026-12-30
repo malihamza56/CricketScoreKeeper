@@ -10,7 +10,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "data"
 DOCS_DIR = BASE_DIR / "docs"
 LOGS_DIR = BASE_DIR / "logs"
-
+LOG_FILE = LOGS_DIR / "app.log"
 
 # CSV file paths
 MATCHES_FILE = DATA_DIR / "matches.csv"
