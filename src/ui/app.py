@@ -13,6 +13,8 @@ from src.services.player_registration_service import PlayerRegistrationService
 from src.services.scoring_service import ScoringService
 from src.services.match_result_service import MatchResultService
 from src.storage.repository import MatchRepository
+from src.analytics.analysis import analyse_innings, cumulative_runs_by_over
+from src.reports.charts import cumulative_runs_figure
 
 
 class ScoreKeeperApp:
@@ -212,8 +214,20 @@ class ScoreKeeperApp:
         top=self._panel();top.pack(fill="x",pady=(0,12))
         self.score_label=ttk.Label(top,text="",style="Title.TLabel");self.score_label.pack(anchor="w")
         self.overs_label=ttk.Label(top,text="",style="PanelMuted.TLabel");self.overs_label.pack(anchor="w",pady=5)
+        # Keep the action row before the expanding content frame. With pack(),
+        # an expanding body packed first can consume the available height and
+        # push the action buttons outside the visible window.
+        controls=self._button_row(self.content)
+        ttk.Button(controls,text="Record Delivery",style="Primary.TButton",
+                   command=self._record_delivery).pack(side="left",padx=(0,8),pady=4)
+        ttk.Button(controls,text="Undo Last Delivery",style="Secondary.TButton",
+                   command=self._undo_delivery,width=24).pack(side="left",padx=(0,8),pady=4)
+        ttk.Button(controls,text="Complete / Next Innings  →",style="Primary.TButton",
+                   command=self._next_innings,width=30).pack(side="right",padx=(8,0),pady=4)
+
         body=ttk.Frame(self.content,style="App.TFrame");body.pack(fill="both",expand=True)
-        left=self._panel(body);left.pack(side="left",fill="both",expand=True,padx=(0,10))
+        left=self._panel(body)
+        left.pack(side="left",fill="y",expand=False,padx=(0,10),anchor="n")
         right=self._panel(body);right.pack(side="left",fill="both",expand=True)
         ttk.Label(left,text="RECORD DELIVERY",style="CardTitle.TLabel").pack(anchor="w",pady=(0,8))
         self.striker_var=tk.StringVar(value=inn.striker);self.non_var=tk.StringVar(value=inn.non_striker)
@@ -230,16 +244,12 @@ class ScoreKeeperApp:
         self.dismissed_var=tk.StringVar(value=inn.striker)
         self._field(left,"DISMISSAL",self.wicket_type_var,("Bowled","Caught","LBW","Run out","Stumped","Hit wicket"))
         self._field(left,"DISMISSED BATTER",self.dismissed_var,(inn.striker,inn.non_striker))
-        ttk.Button(left,text="Record Delivery",style="Primary.TButton",command=self._record_delivery).pack(fill="x",pady=8)
         ttk.Label(right,text="CURRENT INNINGS",style="CardTitle.TLabel").pack(anchor="w")
         self.score_tree=ttk.Treeview(right,columns=("ball","batter","runs","extra","wicket"),show="headings",height=11)
         for c,t,w in [("ball","BALL",55),("batter","BATTER",150),("runs","BAT",45),("extra","EXTRAS",65),("wicket","WICKET",110)]:
             self.score_tree.heading(c,text=t);self.score_tree.column(c,width=w,anchor="center")
         self.score_tree.pack(fill="both",expand=True,pady=8)
         self._refresh_score()
-        controls=self._button_row(self.content)
-        ttk.Button(controls,text="Undo Last Delivery",style="Secondary.TButton",command=self._undo_delivery).pack(side="left")
-        ttk.Button(controls,text="Complete / Next Innings  →",style="Primary.TButton",command=self._next_innings).pack(side="right")
 
     def _button_row(self,parent):
         row=ttk.Frame(parent,style="App.TFrame");row.pack(fill="x",pady=10);return row
@@ -282,10 +292,10 @@ class ScoreKeeperApp:
     def _refresh_score(self):
         inn=self.current_innings
         self.score_label.configure(text=f"{inn.total_runs}/{inn.wickets}")
-        rr=inn.total_runs/(inn.legal_balls/6) if inn.legal_balls else 0
+        rr_text = f"{inn.total_runs / (inn.legal_balls / 6):.2f}" if inn.legal_balls else "—"
         target=self._target_for_current_innings()
         target_text=f"    Target {target}" if target is not None else ""
-        self.overs_label.configure(text=f"Overs {inn.get_overs()}    Run rate {rr:.2f}{target_text}    Striker: {inn.striker}    Non-striker: {inn.non_striker}")
+        self.overs_label.configure(text=f"Overs {inn.get_overs()}    Run rate {rr_text}{target_text}    Striker: {inn.striker}    Non-striker: {inn.non_striker}")
         for x in self.score_tree.get_children():self.score_tree.delete(x)
         legal_count=0
         for d in inn.deliveries:
@@ -343,19 +353,119 @@ class ScoreKeeperApp:
         ttk.Button(self.content,text="Return to Dashboard",style="Primary.TButton",command=self.show_dashboard).pack(anchor="e",pady=15)
 
     def show_history(self):
-        self._screen("Match History","WORKSPACE / SAVED MATCHES")
-        self._page_title("Match archive","Completed matches stored on this computer.")
-        panel=self._panel();panel.pack(fill="both",expand=True)
-        tree=ttk.Treeview(panel,columns=("id","teams","format","date","result"),show="headings",height=15)
-        for c,t,w in [("id","ID",90),("teams","TEAMS",250),("format","FORMAT",130),("date","DATE",160),("result","RESULT",360)]:
-            tree.heading(c,text=t);tree.column(c,width=w)
-        tree.pack(fill="both",expand=True)
-        for r in reversed(self.repository.all()):
-            tree.insert("","end",iid=r.get("match_id"),values=(r.get("match_id",""),f'{r.get("team_a","")} vs {r.get("team_b","")}',r.get("format",""),r.get("created_at",""),(r.get("result") or {}).get("result","")))
-        tree.bind("<Double-1>",lambda _event:self._view_history_record(tree))
-        ttk.Label(panel,text="Double-click a match to open its innings and delivery details.",style="PanelMuted.TLabel").pack(anchor="w",pady=(8,0))
-        ttk.Button(self.content,text="View Selected Match",style="Primary.TButton",command=lambda:self._view_history_record(tree)).pack(side="left",pady=10)
-        ttk.Button(self.content,text="Refresh",style="Secondary.TButton",command=self.show_history).pack(side="right",pady=10)
+        self._screen("Match History", "WORKSPACE / SAVED MATCHES")
+        self._page_title("Match archive", "Search, review, edit or delete completed match records.")
+        panel = self._panel()
+        panel.pack(fill="both", expand=True)
+        self.history_search = tk.StringVar()
+        search_row = ttk.Frame(panel, style="Panel.TFrame")
+        search_row.pack(fill="x", pady=(0, 8))
+        ttk.Label(search_row, text="SEARCH MATCH ID / TEAM", style="CardTitle.TLabel").pack(side="left", padx=(0, 8))
+        ttk.Entry(search_row, textvariable=self.history_search, width=35).pack(side="left", padx=(0, 8))
+        ttk.Button(search_row, text="Search", style="Secondary.TButton", command=self._refresh_history).pack(side="left")
+        self.history_tree = ttk.Treeview(panel, columns=("id", "teams", "format", "date", "result"), show="headings", height=15)
+        for c, t, w in (("id", "ID", 90), ("teams", "TEAMS", 250), ("format", "FORMAT", 130), ("date", "DATE", 160), ("result", "RESULT", 360)):
+            self.history_tree.heading(c, text=t)
+            self.history_tree.column(c, width=w)
+        self.history_tree.pack(fill="both", expand=True)
+        self.history_tree.bind("<Double-1>", lambda _event: self._view_history_record(self.history_tree))
+        controls = ttk.Frame(self.content, style="App.TFrame")
+        controls.pack(fill="x", pady=10)
+        ttk.Button(controls, text="View Details", style="Primary.TButton", command=lambda: self._view_history_record(self.history_tree)).pack(side="left", padx=(0, 8))
+        ttk.Button(controls, text="Edit Match Labels", style="Secondary.TButton", command=self._edit_history_record).pack(side="left", padx=(0, 8))
+        ttk.Button(controls, text="Delete Match", style="Danger.TButton", command=self._delete_history_record).pack(side="left")
+        ttk.Button(controls, text="Refresh", style="Secondary.TButton", command=self._refresh_history).pack(side="right")
+        self._refresh_history()
+
+    def _refresh_history(self):
+        if not hasattr(self, "history_tree"):
+            return
+        term = self.history_search.get().strip().lower()
+        for item in self.history_tree.get_children():
+            self.history_tree.delete(item)
+        for record in reversed(self.repository.all()):
+            searchable = f"{record.get('match_id', '')} {record.get('team_a', '')} {record.get('team_b', '')}".lower()
+            if term and term not in searchable:
+                continue
+            result = (record.get("result") or {}).get("result", "")
+            self.history_tree.insert("", "end", iid=record.get("match_id"), values=(
+                record.get("match_id", ""), f"{record.get('team_a', '')} vs {record.get('team_b', '')}",
+                record.get("format", ""), record.get("created_at", ""), result))
+
+    def _selected_history_record(self):
+        selected = self.history_tree.selection()
+        if not selected:
+            messagebox.showinfo("Match record", "Select a saved match first.", parent=self.root)
+            return None
+        match_id = selected[0]
+        return next((r for r in self.repository.all() if r.get("match_id") == match_id), None)
+
+    def _edit_history_record(self):
+        record = self._selected_history_record()
+        if not record:
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Edit match labels")
+        win.geometry("420x280")
+        win.configure(bg=BG)
+        team_a = tk.StringVar(value=record.get("team_a", ""))
+        team_b = tk.StringVar(value=record.get("team_b", ""))
+        match_format = tk.StringVar(value=record.get("format", ""))
+        panel = self._panel(win)
+        panel.pack(fill="both", expand=True, padx=16, pady=16)
+        self._field(panel, "TEAM A", team_a)
+        self._field(panel, "TEAM B", team_b)
+        self._field(panel, "FORMAT", match_format, ("T20 International", "ODI International", "Test", "Custom Overs"))
+        def save_changes():
+            a, b = team_a.get().strip(), team_b.get().strip()
+            if not a or not b or a.casefold() == b.casefold():
+                messagebox.showerror("Invalid teams", "Enter two different non-blank team names.", parent=win)
+                return
+            old_a, old_b = record.get("team_a", ""), record.get("team_b", "")
+            innings = record.get("innings", [])
+            for item in innings:
+                if item.get("batting_team") == old_a:
+                    item["batting_team"] = a
+                elif item.get("batting_team") == old_b:
+                    item["batting_team"] = b
+                if item.get("bowling_team") == old_a:
+                    item["bowling_team"] = a
+                elif item.get("bowling_team") == old_b:
+                    item["bowling_team"] = b
+            players = record.get("players", {})
+            if old_a in players:
+                players[a] = players.pop(old_a)
+            if old_b in players:
+                players[b] = players.pop(old_b)
+            result = record.get("result") or {}
+            if result.get("winner") == old_a:
+                result["winner"] = a
+            elif result.get("winner") == old_b:
+                result["winner"] = b
+            if result.get("result"):
+                result["result"] = result["result"].replace(old_a, a).replace(old_b, b)
+            toss_winner = record.get("toss_winner")
+            if toss_winner == old_a:
+                toss_winner = a
+            elif toss_winner == old_b:
+                toss_winner = b
+            self.repository.update(record["match_id"], {
+                "team_a": a, "team_b": b, "format": match_format.get(),
+                "innings": innings, "players": players, "result": result,
+                "toss_winner": toss_winner
+            })
+            win.destroy()
+            self._refresh_history()
+        ttk.Button(panel, text="Save Changes", style="Primary.TButton", command=save_changes).pack(anchor="e", pady=10)
+
+    def _delete_history_record(self):
+        record = self._selected_history_record()
+        if not record:
+            return
+        if not messagebox.askyesno("Confirm deletion", f"Permanently delete match {record.get('match_id')}?", parent=self.root):
+            return
+        self.repository.delete(record["match_id"])
+        self._refresh_history()
 
     def _view_history_record(self, tree):
         selected=tree.selection()
@@ -380,26 +490,123 @@ class ScoreKeeperApp:
         box.configure(state="disabled")
 
     def show_analytics(self):
-        self._screen("Analytics & Reports","INSIGHTS / ANALYTICS")
-        records=self.repository.all()
-        self._page_title("Performance overview","Statistics are calculated from locally saved completed matches.")
-        total=len(records);scores=[i.get("total_runs",0) for r in records for i in r.get("innings",[])]
-        avg=sum(scores)/len(scores) if scores else 0
-        panel=self._panel();panel.pack(fill="x")
-        for label,value in [("MATCHES",str(total)),("INNINGS",str(len(scores))),("AVERAGE INNINGS RUNS",f"{avg:.1f}")]:
-            ttk.Label(panel,text=f"{label}: {value}",style="Panel.TLabel",font=(FONT,13,"bold")).pack(anchor="w",pady=7)
-        ttk.Button(self.content,text="Export Match Data CSV",style="Primary.TButton",command=self._export_csv).pack(anchor="w",pady=14)
+        self._screen("Analytics & Reports", "INSIGHTS / ANALYTICS")
+        self._page_title("Performance analysis", "Filter saved innings, review grouped statistics and inspect cumulative scoring.")
+        records = self.repository.all()
+        filter_panel = self._panel()
+        filter_panel.pack(fill="x", pady=(0, 10))
+        self.analytics_search = tk.StringVar()
+        self.analytics_format = tk.StringVar(value="All")
+        self.analytics_match = tk.StringVar(value="All matches")
+        self.analytics_innings = tk.StringVar(value="Innings 1")
+        row = ttk.Frame(filter_panel, style="Panel.TFrame")
+        row.pack(fill="x")
+        ttk.Label(row, text="SEARCH TEAM / MATCH ID", style="CardTitle.TLabel").pack(side="left", padx=(0, 8))
+        search = ttk.Entry(row, textvariable=self.analytics_search, width=22)
+        search.pack(side="left", padx=(0, 12))
+        ttk.Label(row, text="FORMAT", style="CardTitle.TLabel").pack(side="left", padx=(0, 8))
+        ttk.Combobox(row, textvariable=self.analytics_format,
+                     values=("All", "T20 International", "ODI International", "Test", "Custom Overs"),
+                     state="readonly", width=19).pack(side="left", padx=(0, 12))
+        ttk.Label(row, text="MATCH CHART", style="CardTitle.TLabel").pack(side="left", padx=(0, 8))
+        match_options = ["All matches"] + [f'{r.get("match_id")} | {r.get("team_a")} vs {r.get("team_b")}' for r in records]
+        ttk.Combobox(row, textvariable=self.analytics_match, values=match_options,
+                     state="readonly", width=30).pack(side="left", padx=(0, 10))
+        ttk.Label(row, text="INNINGS", style="CardTitle.TLabel").pack(side="left", padx=(0, 8))
+        ttk.Combobox(row, textvariable=self.analytics_innings,
+                     values=("Innings 1", "Innings 2", "Innings 3", "Innings 4"),
+                     state="readonly", width=10).pack(side="left", padx=(0, 10))
+        ttk.Button(row, text="Apply Filters", style="Primary.TButton", command=self._refresh_analytics).pack(side="left")
+
+        self.analytics_summary = self._panel()
+        self.analytics_summary.pack(fill="x", pady=(0, 10))
+        self.analytics_summary_labels = []
+        for label in ("INNINGS", "AVERAGE RUNS", "MEDIAN RUNS", "90TH PERCENTILE"):
+            item = ttk.Label(self.analytics_summary, text=f"{label}: —", style="Panel.TLabel", font=(FONT, 11, "bold"))
+            item.pack(side="left", padx=(0, 24), pady=4)
+            self.analytics_summary_labels.append(item)
+
+        body = ttk.Frame(self.content, style="App.TFrame")
+        body.pack(fill="both", expand=True)
+        left = self._panel(body)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 10))
+        right = self._panel(body)
+        right.pack(side="left", fill="both", expand=True)
+        ttk.Label(left, text="FILTERED INNINGS", style="CardTitle.TLabel").pack(anchor="w")
+        self.analytics_tree = ttk.Treeview(left, columns=("match", "format", "innings", "team", "score"), show="headings", height=9)
+        for col, title, width in (("match", "MATCH ID", 85), ("format", "FORMAT", 120), ("innings", "INN", 45), ("team", "BATTING TEAM", 145), ("score", "RUNS/WKTS", 90)):
+            self.analytics_tree.heading(col, text=title)
+            self.analytics_tree.column(col, width=width, anchor="center")
+        self.analytics_tree.pack(fill="both", expand=True, pady=8)
+        ttk.Label(left, text="PANDAS GROUPING BY FORMAT", style="CardTitle.TLabel").pack(anchor="w", pady=(8, 3))
+        self.analytics_group_label = ttk.Label(left, text="No saved innings", style="PanelMuted.TLabel")
+        self.analytics_group_label.pack(anchor="w")
+        ttk.Button(left, text="Export Filtered CSV", style="Primary.TButton", command=self._export_csv).pack(anchor="e", pady=10)
+        ttk.Label(right, text="CUMULATIVE RUNS BY OVER", style="CardTitle.TLabel").pack(anchor="w")
+        self.chart_host = ttk.Frame(right, style="Panel.TFrame")
+        self.chart_host.pack(fill="both", expand=True, pady=8)
+        self._refresh_analytics()
+
+    def _refresh_analytics(self):
+        records = self.repository.all()
+        frame, grouped, summary = analyse_innings(records, self.analytics_search.get(), self.analytics_format.get())
+        self.analytics_frame = frame
+        values = (f"INNINGS: {summary['innings_count']}", f"AVERAGE RUNS: {summary['average_runs']:.1f}",
+                  f"MEDIAN RUNS: {summary['median_runs']:.1f}", f"90TH PERCENTILE: {summary['percentile_90']:.1f}")
+        for label, value in zip(self.analytics_summary_labels, values):
+            label.configure(text=value)
+        for item in self.analytics_tree.get_children():
+            self.analytics_tree.delete(item)
+        for _, row in frame.iterrows():
+            self.analytics_tree.insert("", "end", values=(row["match_id"], row["format"], row["innings_no"],
+                                      row["batting_team"], f"{row['runs']}/{row['wickets']}"))
+        if grouped.empty:
+            self.analytics_group_label.configure(text="No data for the selected filters.")
+        else:
+            details = [f"{r['format']}: {int(r['match_innings'])} innings, avg {r['average_runs']:.1f}, total {int(r['total_runs'])} runs"
+                       for _, r in grouped.iterrows()]
+            self.analytics_group_label.configure(text="\n".join(details))
+        for child in self.chart_host.winfo_children():
+            child.destroy()
+        selected = self.analytics_match.get()
+        selected_id = selected.split(" | ", 1)[0] if selected != "All matches" else None
+        selected_record = next((r for r in records if r.get("match_id") == selected_id), None) if selected_id else None
+        if selected_record is None and not frame.empty:
+            selected_id = str(frame.iloc[0]["match_id"])
+            selected_record = next((r for r in records if r.get("match_id") == selected_id), None)
+        innings_data = []
+        if selected_record:
+            for number, innings in enumerate(selected_record.get("innings", []), start=1):
+                if self.analytics_format.get() not in ("All", selected_record.get("format")):
+                    continue
+                if self.analytics_search.get().strip() and not any(self.analytics_search.get().lower() in str(selected_record.get(k, "")).lower()
+                        for k in ("team_a", "team_b", "match_id")):
+                    continue
+                innings_data.append((number, innings))
+        if innings_data:
+            requested_number = int(self.analytics_innings.get().split()[-1])
+            selected_innings = next((item for item in innings_data if item[0] == requested_number), innings_data[0])
+            number, innings = selected_innings
+            figure = cumulative_runs_figure(innings, f"{innings.get('batting_team', 'Team')} — Innings {number}")
+        else:
+            figure = cumulative_runs_figure({}, "Cumulative Runs by Over")
+        from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+        canvas = FigureCanvasTkAgg(figure, master=self.chart_host)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill="both", expand=True)
 
     def _export_csv(self):
-        records=self.repository.all()
-        path=filedialog.asksaveasfilename(parent=self.root,defaultextension=".csv",filetypes=[("CSV files","*.csv")],initialfile="cricket_match_report.csv")
-        if not path:return
-        with open(path,"w",newline="",encoding="utf-8-sig") as f:
-            writer=csv.writer(f);writer.writerow(["match_id","team_a","team_b","format","innings_no","batting_team","runs","wickets","overs","result"])
-            for r in records:
-                for n,i in enumerate(r.get("innings",[]),1):
-                    writer.writerow([r.get("match_id"),r.get("team_a"),r.get("team_b"),r.get("format"),n,i.get("batting_team"),i.get("total_runs"),i.get("wickets"),i.get("overs"),(r.get("result") or {}).get("result","")])
-        messagebox.showinfo("Export complete",f"CSV exported to:\n{path}",parent=self.root)
+        if not hasattr(self, "analytics_frame"):
+            records = self.repository.all()
+            frame, _, _ = analyse_innings(records)
+        else:
+            frame = self.analytics_frame
+        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".csv",
+                    filetypes=[("CSV files", "*.csv")], initialfile="cricket_filtered_report.csv")
+        if not path:
+            return
+        frame.to_csv(path, index=False, encoding="utf-8-sig")
+        messagebox.showinfo("Export complete", f"Filtered report exported to:\n{path}", parent=self.root)
 
     def confirm_exit(self):
         if messagebox.askyesno("Exit","Close Cricket League Scorekeeper?",parent=self.root):self.root.destroy()

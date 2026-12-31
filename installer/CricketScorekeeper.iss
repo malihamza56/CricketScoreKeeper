@@ -12,11 +12,15 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\Cricket League Scorekeeper
 DefaultGroupName={#MyAppName}
 OutputDir=..\installer_output
-OutputBaseFilename=CricketScorekeeperSetup_V3
+OutputBaseFilename=CricketScorekeeperSetup
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesInstallIn64BitMode=x64
+; Requires Inno Setup 6.3 or newer
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+UninstallDisplayIcon={app}\{#MyAppExeName}
+CloseApplications=yes
 
 [Files]
 Source: "..\dist\CricketScorekeeper\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

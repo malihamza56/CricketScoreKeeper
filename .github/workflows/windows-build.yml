@@ -1,0 +1,43 @@
+name: Build Windows Desktop Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run automated checks
+        run: |
+          python -m unittest discover -s tests -v
+          python -m compileall -q main.py src tests
+
+      - name: Build desktop application
+        run: python -m PyInstaller --noconfirm --clean --windowed --onedir --name CricketScorekeeper --collect-all matplotlib main.py
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build installer
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\CricketScorekeeper.iss'
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: CricketScorekeeperSetup-V3-Windows-x64
+          path: installer_output/CricketScorekeeperSetup.exe
+          if-no-files-found: error

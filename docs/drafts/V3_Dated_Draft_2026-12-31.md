@@ -1,26 +1,31 @@
 # V3 Dated Draft — 31 December 2026
 
 **Project:** Cricket League Scorekeeper  
-**Version goal:** Connected local desktop scoring workflow.
+**Version goal:** Connected desktop scoring, match history, analysis and reporting.
 
-## V3 implementation in this snapshot
-- Canonical `Delivery` model (`src/models/delivery.py`); legacy misspelled import retained through `src/models/delievery.py` compatibility shim.
-- Innings state tracks batting order, legal balls, wickets, available batters, deliveries and completion.
-- Scoring service applies delivery totals, legal-ball counting, strike rotation, over-end rotation, wicket replacement and basic wide/no-ball dismissal restrictions.
-- Match setup and player registration remain connected to the V2 services.
-- Tkinter GUI now provides match setup, player registration, live delivery recording, innings transitions, result screen, history and analytics/export screen.
-- Limited-overs match result and four-innings Test workflow with automatic chase-target completion and a basic fourth-innings target calculation.
-- JSON repository saves completed match records under the user's application-data directory; CSV export is available from Analytics & Reports.
-- Unit tests cover setup, legal/illegal deliveries, strike rotation, wicket handling, results and repository round-trip.
+## Implemented in this source snapshot
+
+- Tkinter desktop interface for dashboard, match setup, player registration, live scoring, result, history and analytics.
+- Delivery model and scoring service for runs, extras, legal-ball count, strike rotation, over-end rotation and basic wicket restrictions.
+- Limited-overs two-innings workflow and four-innings Test workflow with optional Test overs and basic fourth-innings target/result calculation.
+- Local SQLite match repository with stable match IDs, search, details view, metadata edit and confirmed delete.
+- Pandas-based innings table, filters and grouping by format.
+- NumPy mean, median and 90th-percentile calculations.
+- Matplotlib cumulative-runs-by-over chart and CSV export of the filtered innings table.
+- Automated tests for scoring, results, persistence, analytics and cumulative chart data.
+- Windows PyInstaller and Inno Setup build configuration plus a GitHub Actions workflow.
 
 ## Known limitations
-- Not a full Laws-of-Cricket engine. Rare dismissal/run-out crossing edge cases and penalty-run rules are not modelled.
-- Test follow-on, declarations, innings forfeiture and time/weather draw adjudication are not implemented.
-- No bowling spell limits, detailed batting/bowling figures, scorecard editing or multi-user support.
-- A manual GUI walkthrough on the target Windows computer and a fresh installer build remain required before release.
+
+- Test follow-on, declarations, innings forfeiture, time/weather draw logic and penalty-run administration are not implemented.
+- Bowling spell limits and detailed bowling figures are not enforced.
+- The application is not a complete Laws-of-Cricket adjudication engine.
+- The Windows `.exe` installer has not been built or tested in the Linux development environment. Target-Windows visual, end-to-end, installation and uninstallation checks remain outstanding.
 
 ## AI assistance disclosure
-AI assistance was used to draft/refine V3 models, service logic, the Tkinter integration, tests and documentation. The project contains student-authored/edited components as well; authorship should be described file-by-file using the actual work history. The student must review the implementation, make their own changes, run the tests and be prepared to explain all submitted code. This log does not claim the AI contribution is below any course threshold.
 
-## Verification record
-Automated tests and compilation results are recorded in `docs/V3_TEST_REPORT.md`. GUI interaction, Windows packaging and installer tests must be recorded only after they are performed on the target machine.
+AI assistance was used in refining the Tkinter workflow, adding analytics/reporting and repository operations, writing tests, and preparing documentation/build scripts. See `docs/AI_ASSISTANCE_LOG_V3.md` for the file-level summary. The student must review and understand the submitted source and update the disclosure with any further assistance or independent changes.
+
+## Verification
+
+See `docs/V3_TEST_REPORT.md`. The recorded automated test suite contains 15 passing tests. Tkinter screen startup and sample-data chart rendering were also checked under Xvfb. These checks do not establish Windows installer verification.

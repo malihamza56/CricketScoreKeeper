@@ -1,61 +1,62 @@
 # Cricket League Scorekeeper — V3
 
-A local, offline Tkinter desktop scorekeeper built with Python. V3 connects match setup, squad registration, delivery entry, innings progression, match results, local JSON persistence, match history and CSV export.
+A Windows-oriented, offline Tkinter desktop application for recording cricket matches, tracking innings and reviewing saved match data.
 
-## Run
+## Main workflow
 
-Requires Python 3.10 or newer. From the project root:
+1. Create a match with two different teams, format, squad size and toss details.
+2. Register players and roles for both teams.
+3. Record each delivery with batter runs, extras, bowler and optional wicket information.
+4. Track legal balls, overs, score, wickets and run rate. Wides and no-balls do not count as legal balls.
+5. Continue through two limited-overs innings or four Test innings (overs are optional for Test).
+6. Save and view completed match scorecards in Match History.
+7. Search saved records, edit team labels/format or delete a record after confirmation.
+8. Filter innings in Analytics, review Pandas grouped statistics and NumPy median/90th percentile, view a cumulative-runs-by-over Matplotlib chart and export the filtered rows to CSV.
+
+## Run from source
+
+Requires Python 3.10+ and Tcl/Tk support. From the project root:
 
 ```bash
+python -m pip install -r requirements.txt
 python main.py
 ```
 
-No third-party packages are required for the core application. Tkinter is included with standard Windows Python installations (select Tcl/Tk support when installing Python).
-
-## Workflow
-
-1. Create a match: enter two distinct teams, choose T20 International, ODI International, Test or Custom Overs, select squad size, toss winner and decision.
-2. Register each player and role for both squads. Player names must be unique within a match.
-3. Record deliveries: batter runs, extras, bowler, optional wicket, dismissal and dismissed batter. Wide/no-ball deliveries do not consume a legal ball; bye/leg-bye deliveries do.
-4. Continue innings. Limited-overs formats use two innings and automatically end the chase when the target is reached. Test format creates four innings in alternating team order and automatically ends a successful fourth-innings chase. Overs are optional for Test.
-5. Review the result. Completed matches are stored in `data/matches.json`.
-6. Open Match History or Analytics. Export the saved innings summary to CSV.
-
-## Cricket-rule scope and known limitations
-
-- Runs and extras are entered separately; the extras field is the total extras for that delivery and includes the penalty for a wide/no-ball. For a wide, completed runs for strike rotation are `extras - 1`; for a no-ball, only batter runs rotate strike; bye/leg-bye runs rotate strike normally.
-- The current interface supports Bowled, Caught, LBW, Run out, Stumped and Hit wicket. It enforces basic wide/no-ball dismissal restrictions but is not a complete Laws-of-Cricket adjudication engine.
-- Test matches support four innings, optional overs and a basic fourth-innings target/result calculation. Follow-on decisions, declarations, innings forfeiture, time/weather draw logic, penalty runs and detailed scorecards are not implemented.
-- Bowling changes are selected by the scorekeeper; bowler spell limits and over-by-over bowling statistics are not enforced.
-- The app is intended for a single local matchkeeper. It does not provide multi-user/network synchronisation or database encryption.
-- Manual early innings completion is available. Undo restores the immediately previous delivery in the active innings session.
-
-## Data and reports
-
-- Persistent match records: `%APPDATA%/CricketScoreKeeper/matches.json` on Windows (created automatically); Linux/macOS uses the user's local data directory.
-- CSV export: Analytics & Reports → Export Match Data CSV.
-- Do not store sensitive personal information in the demo application.
-
-## Tests
-
-Run:
+## Automated checks
 
 ```bash
 python -m unittest discover -s tests -v
 python -m compileall -q main.py src tests
 ```
 
-A GUI visual test must be performed on the target Windows computer. Automated model/service tests do not prove visual layout, installer behaviour or every possible real-world cricket edge case.
+## Data storage
 
-## Windows packaging
+Match records are stored as CSV files (`matches.csv`, `players.csv`, `innings.csv`, `deliveries.csv`) in `%APPDATA%/CricketScoreKeeper/v3` on Windows. On Linux/macOS the application uses the user's XDG local data directory. Close these files in Excel before saving, editing or deleting a match. The filtered CSV report is created at the location selected by the user.
 
-1. On Windows, run `build_windows.bat` from the project root. This creates `dist/CricketScorekeeper/CricketScorekeeper.exe` using PyInstaller.
-2. Install Inno Setup, open `installer/CricketScorekeeper.iss`, and compile it to create `installer_output/CricketScorekeeperSetup_V3.exe`.
-3. Test the installer on a clean Windows account or second computer. The installer is a build recipe only; no V3 installer binary is included or claimed as tested.
+## Windows desktop installer
+
+The repository includes a reproducible Windows build process:
+
+1. On Windows, run `installer\build_windows.bat` from the project root (or double-click it inside `installer`) to install dependencies, run checks and build `dist/CricketScorekeeper/CricketScorekeeper.exe`.
+2. With Inno Setup 6.3 or newer installed, the same script also compiles `installer/CricketScorekeeper.iss`.
+3. The setup file is written to `installer_output/CricketScorekeeperSetup.exe`.
+
+A GitHub Actions workflow is also provided at `.github/workflows/windows-build.yml`. Run it manually using **Actions → Build Windows Desktop Installer → Run workflow**, or push a `v*` tag. Download the generated installer from the workflow artifact. The current development environment is Linux, so a Windows `.exe` installer cannot be built or interactively tested here. Do not treat the installer as verified until the Windows workflow/build and an actual installation test succeed.
+
+## Implemented scope and limitations
+
+- The application provides local single-user matchkeeping; it does not provide network synchronisation.
+- Test matches use four innings, optional overs and a basic fourth-innings target/result. Follow-on, declarations, innings forfeiture, time/weather draw logic and penalty-run administration are not implemented.
+- Bowling spell limits and detailed bowling figures are not enforced.
+- This is a scoring aid, not a complete Laws-of-Cricket adjudication engine. The scorer remains responsible for correct delivery and dismissal input.
+- Match editing currently changes saved team labels and format metadata; it does not rewrite historical delivery events. Delete is permanent after confirmation.
+- GUI visual layout and installer behaviour must be checked on the target Windows machine.
 
 ## Project documentation
 
-- `docs/drafts/V2_Dated_Draft_2026-12-31.md`
-- `docs/drafts/V3_Dated_Draft_2026-12-31.md`
-- `docs/AI_ASSISTANCE_LOG_V3.md`
-- `docs/VERSION_HISTORY.md`
+- `docs/Cricket_League_Scorekeeper_V3_Report.docx` — editable technical report.
+
+- `docs/V3_TEST_REPORT.md` — actual automated checks and outstanding manual checks.
+- `docs/AI_ASSISTANCE_LOG_V3.md` — AI-assisted work disclosure template/log.
+- `docs/VERSION_HISTORY.md` — version history.
+- `docs/drafts/` — dated V2 and V3 development drafts.
