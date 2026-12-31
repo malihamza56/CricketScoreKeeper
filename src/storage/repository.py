@@ -1,6 +1,7 @@
 """CSV-backed repository for saved cricket match records."""
 import csv
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -24,13 +25,14 @@ RESULT_KEYS = ("winner", "result", "margin", "margin_type", "target")
 
 
 def _default_folder():
+    if not getattr(sys, "frozen", False):  # running from source
+        return Path(__file__).resolve().parents[2] / "data"
     if os.name == "nt":
         base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
     else:
         base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
     # Own subfolder: older app versions left differently shaped CSVs one level up
     return base / "CricketScoreKeeper" / "v3"
-
 
 def _decode(value, kind):
     if value == "":
